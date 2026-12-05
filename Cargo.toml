@@ -1,0 +1,18 @@
+[package]
+name = "jpreprocess-pyopenjtalk-plus-dict"
+version = "0.1.0"
+edition = "2021"
+description = "The pyopenjtalk-plus system dictionary for jpreprocess"
+readme = "README.md"
+include = ["src/**", "build.rs", "README.md", "DICTIONARY-LICENSE.txt"]
+
+[dependencies]
+lindera-dictionary = "~7.0.0"
+
+[build-dependencies]
+csv = "1"
+flate2 = "1"
+jpreprocess-core = "0.17"
+jpreprocess-dictionary = "0.17"
+tar = "0.4"
+ureq = "3"
