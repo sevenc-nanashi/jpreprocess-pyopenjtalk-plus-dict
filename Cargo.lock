@@ -578,6 +578,7 @@ dependencies = [
  "jpreprocess-core",
  "jpreprocess-dictionary",
  "lindera-dictionary",
+ "ring",
  "tar",
  "ureq",
 ]

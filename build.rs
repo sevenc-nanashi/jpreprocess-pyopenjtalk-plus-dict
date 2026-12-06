@@ -10,9 +10,18 @@ use std::{
 use flate2::read::GzDecoder;
 use jpreprocess_core::pronunciation::Pronunciation;
 use jpreprocess_dictionary::dictionary::to_dict::JPreprocessDictionaryBuilder;
+use ring::digest::{digest, SHA256};
 
 const REVISION: &str = "674ba8fb7e27e9eca0ef649ff59f2394bb691ce5";
 const SOURCE_ARCHIVE_ENV: &str = "PYOPENJTALK_PLUS_SOURCE_ARCHIVE";
+const PREBUILT_URL: &str = concat!(
+    "https://huggingface.co/sevenc-nanashi/jpreprocess-pyopenjtalk-plus-dict/resolve/",
+    "7641615f3fc7204d0720237954ad5dd2ad93471d/dicts/v1/dictionary.tar.gz",
+);
+const PREBUILT_SHA256: [u8; 32] = [
+    0xcc, 0x0a, 0x91, 0x20, 0x96, 0x9e, 0x99, 0x32, 0xcb, 0xd6, 0x7c, 0x4e, 0x08, 0xd3, 0x32, 0x72,
+    0x72, 0xc5, 0x8b, 0x50, 0xc3, 0x55, 0x1f, 0x51, 0x60, 0x3e, 0xc7, 0x37, 0x6c, 0x79, 0xe9, 0xc3,
+];
 const SOURCE_FILES: &[&str] = &[
     "char.def",
     "matrix.def",
@@ -30,14 +39,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=build.rs");
 
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo must set OUT_DIR"));
-    let source_dir = out_dir.join("source");
-    fs::create_dir_all(&source_dir)?;
-
+    let dictionary_dir = out_dir.join("dictionary");
     let reader: Box<dyn Read> = if let Some(path) = env::var_os(SOURCE_ARCHIVE_ENV) {
         let path = PathBuf::from(path);
         println!("cargo:rerun-if-changed={}", path.display());
         Box::new(File::open(path)?)
     } else {
+        match download_prebuilt(&dictionary_dir) {
+            Ok(()) => return Ok(()),
+            Err(err) => println!(
+                "cargo:warning=Could not use the prebuilt dictionary; building from source: {err}"
+            ),
+        }
+
         let url =
             format!("https://codeload.github.com/tsukumijima/pyopenjtalk-plus/tar.gz/{REVISION}");
         let agent: ureq::Agent = ureq::config::Config::builder()
@@ -47,6 +61,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         Box::new(agent.get(url).call()?.into_body().into_reader())
     };
 
+    let source_dir = out_dir.join("source");
+    fs::create_dir_all(&source_dir)?;
     let mut remaining = SOURCE_FILES.to_vec();
     let dictionary_path = Path::new("pyopenjtalk/dictionary");
     let mut archive = tar::Archive::new(GzDecoder::new(reader));
@@ -83,9 +99,25 @@ fn main() -> Result<(), Box<dyn Error>> {
     metadata.name = "pyopenjtalk-plus".into();
     metadata.default_left_context_id = 1345;
     metadata.default_right_context_id = 1345;
-    JPreprocessDictionaryBuilder::new(metadata)
-        .build_dictionary(&source_dir, &out_dir.join("dictionary"))?;
+    JPreprocessDictionaryBuilder::new(metadata).build_dictionary(&source_dir, &dictionary_dir)?;
     fs::remove_dir_all(source_dir)?;
+    Ok(())
+}
+
+fn download_prebuilt(dictionary_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let archive = ureq::get(PREBUILT_URL)
+        .config()
+        .timeout_global(Some(Duration::from_secs(60)))
+        .build()
+        .call()?
+        .body_mut()
+        .with_config()
+        .limit(32 * 1024 * 1024)
+        .read_to_vec()?;
+    if digest(&SHA256, &archive).as_ref() != PREBUILT_SHA256 {
+        return Err("SHA-256 mismatch for the prebuilt dictionary".into());
+    }
+    tar::Archive::new(GzDecoder::new(archive.as_slice())).unpack(dictionary_dir)?;
     Ok(())
 }
 

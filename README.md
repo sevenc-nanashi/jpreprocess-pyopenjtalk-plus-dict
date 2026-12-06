@@ -20,10 +20,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-## オフラインでビルドする
+## ビルド時の辞書取得
 
-辞書の取得先は pyopenjtalk-plus のコミット `674ba8fb7e27e9eca0ef649ff59f2394bb691ce5` に固定しています。
-GitHub からの取得を省くには、同コミットのソースアーカイブの絶対パスを `PYOPENJTALK_PLUS_SOURCE_ARCHIVE` に指定してください。
+通常は Hugging Face の [`dicts/v1/dictionary.tar.gz`](https://huggingface.co/sevenc-nanashi/jpreprocess-pyopenjtalk-plus-dict/blob/main/dicts/v1/dictionary.tar.gz) を取得し、SHA-256 を確認してからクレートに組み込みます。取得・検証・展開に失敗した場合は、GitHub から pyopenjtalk-plus の固定コミット `674ba8fb7e27e9eca0ef649ff59f2394bb691ce5` のソースを取得して辞書を生成します。
+
+### オフラインでビルドする
+
+`PYOPENJTALK_PLUS_SOURCE_ARCHIVE` に同コミットのソースアーカイブの絶対パスを指定すると、ダウンロードを行わず、そのアーカイブから辞書を生成します。
 
 ```sh
 git -C /path/to/pyopenjtalk-plus archive --format=tar.gz --prefix=pyopenjtalk-plus/ \
